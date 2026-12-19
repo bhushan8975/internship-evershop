@@ -25,7 +25,8 @@ packages/*/dist
 *.log
 
 # Test, benchmark and report output
-tests
+tests/*
+!tests/styleStub.cjs
 playwright-report
 test-results
 stress-report-*
