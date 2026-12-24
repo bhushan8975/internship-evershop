@@ -32,3 +32,43 @@ jobs:
 
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=moderate
+
+  container-validation:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout validated source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build release candidate container
+        run: |
+          docker build --pull --progress=plain \
+            -t internship-evershop:validation \
+            -f Dockerfile .
+
+      - name: Inspect candidate image
+        run: |
+          docker image inspect \
+            internship-evershop:validation \
+            --format 'Image ID: {{.Id}}'
+
+      - name: Scan critical and high vulnerabilities
+        run: |
+          docker save \
+            -o "$RUNNER_TEMP/candidate-image.tar" \
+            internship-evershop:validation
+
+          docker run --rm \
+            -v "$RUNNER_TEMP/candidate-image.tar:/image.tar:ro" \
+            aquasec/trivy:0.77.0 \
+            image --input /image.tar \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --no-progress
+
+          echo "HIGH and CRITICAL vulnerability gate: PASS"
