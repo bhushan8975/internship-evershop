@@ -47,7 +47,7 @@ sudo -u postgres -- /usr/lib/postgresql/16/bin/initdb \
   --encoding=UTF8 \
   --no-locale
 
-cat >> "$DBROOT/data/postgresql.conf" <<EOF
+sudo -u postgres -- tee -a "$DBROOT/data/postgresql.conf" >/dev/null <<EOF
 listen_addresses = ''
 unix_socket_directories = '$DBROOT/socket'
 port = 55433
