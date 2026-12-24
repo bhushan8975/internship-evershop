@@ -120,6 +120,53 @@ find .evershop -type f -name '*.js' \
 
 test -n "$(find .evershop -type f -name '*.js' -print -quit)"
 
+
+echo "===== ACTUAL APPLICATION HTTP RUNTIME ====="
+
+(
+  set -Eeuo pipefail
+
+  RUNTIME_DIR="$(mktemp -d)"
+  chmod 700 "$RUNTIME_DIR"
+
+  node packages/evershop/dist/bin/start/index.js \
+    > "$RUNTIME_DIR/application.log" 2>&1 &
+
+  APP_PID=$!
+
+  trap 'kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true' EXIT
+
+  STATUS="000"
+
+  for i in $(seq 1 60); do
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+      echo "Application Process: STOPPED"
+      exit 1
+    fi
+
+    STATUS="$(curl --noproxy '*' \
+      -s --max-time 5 \
+      -o "$RUNTIME_DIR/response.html" \
+      -w "%{http_code}" \
+      http://127.0.0.1:3100/ || true)"
+
+    if [ "$STATUS" = "200" ]; then
+      break
+    fi
+
+    sleep 2
+  done
+
+  echo "Storefront HTTP Status: $STATUS"
+
+  test "$STATUS" = "200"
+  test -s "$RUNTIME_DIR/response.html"
+  kill -0 "$APP_PID"
+
+  echo "Application HTTP Runtime: PASS"
+)
+
+
 echo "===== BUILD COMMAND COMPLETED ====="
 echo "Full Artifact And Runtime Verification: REQUIRED"
 echo "Production Deployment: NOT PERFORMED"
