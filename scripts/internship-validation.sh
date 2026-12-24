@@ -40,7 +40,7 @@ chmod 755 "$DBROOT"
 mkdir "$DBROOT/socket"
 sudo chown -R postgres:postgres "$DBROOT"
 
-sudo -u postgres -- initdb \
+sudo -u postgres -- /usr/lib/postgresql/16/bin/initdb \
   -D "$DBROOT/data" \
   --auth-local=trust \
   --auth-host=scram-sha-256 \
@@ -55,12 +55,12 @@ shared_buffers = '32MB'
 max_connections = 20
 EOF
 
-sudo -u postgres -- pg_ctl \
+sudo -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl \
   -D "$DBROOT/data" \
   -l "$DBROOT/postgres.log" \
   -w start
 
-trap 'sudo -u postgres -- pg_ctl -D "$DBROOT/data" -m fast -w stop || true' EXIT
+trap 'sudo -u postgres -- /usr/lib/postgresql/16/bin/pg_ctl -D "$DBROOT/data" -m fast -w stop || true' EXIT
 
 unset DATABASE_URL PGHOST PGPORT PGDATABASE PGUSER
 unset PGPASSWORD PGSERVICE PGOPTIONS
