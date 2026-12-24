@@ -19,6 +19,10 @@ RUN mkdir -p config themes extensions public media
 
 # compile: TypeScript src -> dist via swc (what `build` and `start` execute).
 # build:   webpack bundles for the storefront and admin.
+# Match npm version used by successful isolated CI
+RUN npm install --global npm@11.19.1 --no-audit --no-fund
+RUN node --version && npm --version && test -s package-lock.json
+
 RUN npm ci --include=dev --no-audit --no-fund \
   && npm run compile \
   && npm run compile:db \
