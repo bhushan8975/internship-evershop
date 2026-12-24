@@ -61,6 +61,22 @@ jobs:
           VALIDATION_CONTAINER_IMAGE: internship-evershop:validation
         run: bash scripts/internship-validation.sh
 
+      - name: Run CodeBuild-equivalent automated Jest tests
+        run: |
+          docker run --rm --network bridge \
+            -e CI=true \
+            -e ALLOW_CONFIG_MUTATIONS=true \
+            -e AWS_EC2_METADATA_DISABLED=true \
+            -e NO_PROXY=localhost,127.0.0.1 \
+            -e no_proxy=localhost,127.0.0.1 \
+            internship-evershop:validation \
+            node --max-old-space-size=4096 \
+            --experimental-vm-modules \
+            node_modules/jest/bin/jest.js \
+            --maxWorkers=2 \
+            --workerIdleMemoryLimit=512MB \
+            --testTimeout=20000
+
       - name: Scan critical and high vulnerabilities
         run: |
           docker save \
