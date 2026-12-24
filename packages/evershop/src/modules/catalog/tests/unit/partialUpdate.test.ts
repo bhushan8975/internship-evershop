@@ -47,7 +47,32 @@ const db = createRecordingBuilder({
 
 jest.unstable_mockModule('@evershop/postgres-query-builder', () => db.module);
 jest.unstable_mockModule('../../../../lib/postgres/connection.js', () => ({
-  getConnection: async () => ({})
+  getConnection: async () => ({
+    query: async (sql: string, params: unknown[]) => {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+
+      if (
+        normalized ===
+        'SELECT product_id FROM product WHERE product_id = $1 FOR UPDATE'
+      ) {
+        expect(params).toEqual([1]);
+        return { rows: [{ product_id: 1 }], rowCount: 1 };
+      }
+
+      if (
+        normalized ===
+        'SELECT origin_image FROM product_image WHERE product_image_product_id = $1'
+      ) {
+        expect(params).toEqual([1]);
+        return {
+          rows: [{ origin_image: '/a.png' }],
+          rowCount: 1
+        };
+      }
+
+      throw new Error('Unexpected SQL in partial update test');
+    }
+  })
 }));
 jest.unstable_mockModule('../../../../lib/log/logger.js', () => ({
   info: () => undefined,
@@ -215,6 +240,15 @@ describe('updateProduct that changes only the attributes or only the images', ()
     expect(captured.find((c) => c.step === 'images')?.args.slice(0, 2)).toEqual(
       [['/a.png'], 1]
     );
+  });
+
+  it('rejects a new unverified image without an authenticated owner', async () => {
+    await expect(
+      updateProduct('p-1', { images: ['/unverified.png'] } as any, {})
+    ).rejects.toThrow('Authenticated image owner required');
+
+    expect(captured.find((c) => c.step === 'images')).toBeUndefined();
+    expect(db.transaction).toEqual(['start', 'rollback']);
   });
 
   it('gives the inventory step the id of the product', async () => {
