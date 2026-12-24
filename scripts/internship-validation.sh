@@ -78,6 +78,8 @@ createdb -h "$DB_HOST" \
   -U "$DB_USER" \
   "$DB_NAME"
 
+CONTAINER_ENV_ARGS=()
+
 for KEY in \
   JWT_ADMIN_SECRET \
   JWT_ADMIN_REFRESH_SECRET \
@@ -87,7 +89,90 @@ for KEY in \
   ORDER_TRACKING_TOKEN_SECRET
 do
   export "$KEY=$(openssl rand -hex 48)"
+  CONTAINER_ENV_ARGS+=(-e "$KEY")
 done
+
+
+if [ -n "${VALIDATION_CONTAINER_IMAGE:-}" ]; then
+  IMAGE="$VALIDATION_CONTAINER_IMAGE"
+
+  ARGS=(
+    --network none
+    --volume "$DB_HOST:$DB_HOST"
+    -e NODE_ENV
+    -e PORT
+    -e DB_HOST
+    -e DB_PORT
+    -e DB_NAME
+    -e DB_USER
+    -e DB_PASSWORD
+    -e DB_SSLMODE
+    -e AWS_EC2_METADATA_DISABLED
+    -e SECURE_UPLOAD_ENABLED
+    -e ADMIN_TRUSTED_ORIGIN
+    -e SECURE_UPLOAD_ADMIN_ORIGIN
+    -e EVERSHOP_HOME_URL
+    -e SUPPRESS_NO_CONFIG_WARNING
+    -e SUPPRESS_STRICTNESS_CHECK
+    "${CONTAINER_ENV_ARGS[@]}"
+  )
+
+  echo "===== CONTAINER MIGRATIONS ====="
+
+  docker image inspect "$IMAGE" >/dev/null
+
+  docker run --rm "${ARGS[@]}" \
+    --entrypoint node "$IMAGE" \
+    final-migration-recovery.mjs
+
+  echo "Container Database Migrations: PASS"
+
+  (
+    NAME="internship-runtime-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
+
+    docker run -d --name "$NAME" \
+      "${ARGS[@]}" "$IMAGE" >/dev/null
+
+    trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+
+    READY=false
+
+    for i in $(seq 1 60); do
+
+      test "$(docker inspect -f '{{.State.Running}}' "$NAME")" = true
+
+      if docker exec "$NAME" node -e '
+        fetch("http://127.0.0.1:3100/", {
+          signal: AbortSignal.timeout(5000)
+        }).then(async r => {
+          const body = await r.text();
+          if (r.status !== 200 || !body.trim()) {
+            process.exitCode = 1;
+          } else {
+            console.log("Container Storefront HTTP Status: 200");
+          }
+        }).catch(() => { process.exitCode = 1; });
+      '; then
+        READY=true
+        break
+      fi
+
+      sleep 2
+    done
+
+    test "$READY" = true
+
+    echo "Docker Container HTTP Runtime: PASS"
+
+    docker rm -f "$NAME" >/dev/null
+    trap - EXIT
+
+    echo "Test Container Cleanup: PASS"
+  )
+
+  echo "Production Deployment: NOT PERFORMED"
+  exit 0
+fi
 
 echo "===== INSTALL DEPENDENCIES ====="
 

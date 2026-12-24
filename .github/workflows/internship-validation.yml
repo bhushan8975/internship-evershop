@@ -56,6 +56,11 @@ jobs:
             internship-evershop:validation \
             --format 'Image ID: {{.Id}}'
 
+      - name: Verify actual Docker container HTTP runtime
+        env:
+          VALIDATION_CONTAINER_IMAGE: internship-evershop:validation
+        run: bash scripts/internship-validation.sh
+
       - name: Scan critical and high vulnerabilities
         run: |
           docker save \
