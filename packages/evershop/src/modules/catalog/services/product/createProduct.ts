@@ -1,3 +1,7 @@
+import {
+  validateVerifiedProductImage
+} from '../../../cms/services/storage/s3/validateVerifiedProductImage.js';
+
 import { Row } from '@components/common/form/Editor.js';
 import {
   commit,
@@ -278,9 +282,61 @@ async function createProduct(data: ProductData, context: Record<string, any>): P
       product
     })(productData.attributes || [], product.insertId, connection);
 
-    // Insert product images
+    // Validate new image associations inside the transaction.
+    const submittedImages = productData.images ?? [];
+
+    if (!Array.isArray(submittedImages)) {
+      throw new Error('Invalid product images');
+    }
+
+    const verifiedImages: string[] = [];
+
+    if (submittedImages.length > 0) {
+      const adminUuid = context?.secureImageAdminUuid;
+
+      if (
+        typeof adminUuid !== 'string' ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(adminUuid)
+      ) {
+        throw new Error('Authenticated image owner required');
+      }
+
+      const adminResult = await connection.query(
+        `SELECT admin_user_id, uuid
+           FROM admin_user
+          WHERE uuid = $1
+            AND status IS TRUE
+          LIMIT 1`,
+        [adminUuid]
+      );
+
+      if (adminResult.rowCount !== 1) {
+        throw new Error('Authenticated image owner required');
+      }
+
+      const owner = {
+        adminUserId: adminResult.rows[0].admin_user_id,
+        adminUuid: adminResult.rows[0].uuid
+      };
+
+      for (const image of submittedImages) {
+        const key = await validateVerifiedProductImage(
+          connection,
+          owner,
+          image
+        );
+
+        if (verifiedImages.includes(key)) {
+          throw new Error('Duplicate product image');
+        }
+
+        verifiedImages.push(key);
+      }
+    }
+
+    // Insert only verified image associations.
     await hookable(insertProductImages, { ...context, connection, product })(
-      productData.images || [],
+      verifiedImages,
       product.insertId,
       connection
     );

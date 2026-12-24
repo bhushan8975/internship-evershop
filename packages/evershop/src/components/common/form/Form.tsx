@@ -17,6 +17,7 @@ interface FormProps<T extends FieldValues = FieldValues>
     'onSubmit' | 'onError'
   > {
   form?: UseFormReturn<T>;
+  adminCsrf?: boolean;
   action?: string;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   formOptions?: UseFormProps<T>;
@@ -39,6 +40,7 @@ interface FormProps<T extends FieldValues = FieldValues>
 
 export function Form<T extends FieldValues = FieldValues>({
   form: externalForm,
+  adminCsrf = false,
   action,
   method = 'POST',
   formOptions,
@@ -75,8 +77,14 @@ export function Form<T extends FieldValues = FieldValues>({
     try {
       const response = await fetch(action, {
         method,
+        ...(adminCsrf ? {
+          credentials: 'same-origin' as const,
+          mode: 'same-origin' as const,
+          redirect: 'error' as const
+        } : {}),
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(adminCsrf ? { 'X-Admin-CSRF': '1' } : {})
         },
         body: JSON.stringify(data)
       });

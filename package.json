@@ -60,7 +60,8 @@
     "swc-minify-webpack-plugin": "^2.1.3",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.8.3",
-    "webpack-bundle-analyzer": "^4.10.2"
+    "webpack-bundle-analyzer": "^4.10.2",
+    "chokidar": "4.0.3"
   },
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",
@@ -68,10 +69,28 @@
     "@types/uuid": "^10.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "uuid": "^13.0.0"
+    "uuid": "11.1.1"
   },
   "overrides": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "follow-redirects@1.16.0 - 1.16.1": "1.16.2",
+    "source-map-js@1.0.0 - 1.2.1": "1.2.2",
+    "ws@7.0.0 - 7.5.13": "7.5.14",
+    "cross-spawn@7.0.0 - 7.1.0": "7.1.1",
+    "body-parser@1.0.0 - 1.20.8": "1.20.9",
+    "undici@7.0.0 - 7.30.0": "7.30.1",
+    "multer@2.0.0 - 2.4.0": "2.5.0",
+    "proxy-addr@2.0.0 - 2.0.7": "2.0.8",
+    "@graphql-tools/utils@<=12.0.0": "12.0.1",
+    "css-select": "7.0.0",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "htmlparser2": "12.0.0",
+    "uuid": "11.1.1",
+    "minimatch": "11.0.22",
+    "file-type": "22.4.0",
+    "postcss-selector-parser": "7.2.1",
+    "@google-cloud/storage": "9.1.0"
   }
 }

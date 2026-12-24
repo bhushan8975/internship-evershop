@@ -260,9 +260,13 @@ DB_SSLMODE="${sslMode}"
     await migrate(coreModules, connection);
     await commit(connection);
   } catch (e) {
-    await rollback(connection);
+    try {
+      await rollback(connection);
+    } catch (rollbackError) {
+      error(rollbackError);
+    }
     error(e);
-    process.exit(0);
+    process.exit(1);
   }
   messages.pop();
   messages.push(kleur.green('✔ Setup database'));

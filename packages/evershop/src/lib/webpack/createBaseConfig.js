@@ -27,6 +27,19 @@ function isRealDirectorySync(path) {
   }
 }
 
+class SequentialSwcMinifyWebpackPlugin
+  extends SwcMinifyWebpackPlugin {
+  async processAssets(assets, sourceMap, compilation) {
+    for (const asset of assets) {
+      await super.processAssets(
+        [asset],
+        sourceMap,
+        compilation
+      );
+    }
+  }
+}
+
 export function createBaseConfig(isServer) {
   const extenions = getEnabledExtensions();
   const coreModules = getCoreModules();
@@ -175,7 +188,7 @@ export function createBaseConfig(isServer) {
     config.optimization = Object.assign(config.optimization, {
       minimize: true,
       minimizer: [
-        new SwcMinifyWebpackPlugin({
+        new SequentialSwcMinifyWebpackPlugin({
           compress: true,
           mangle: true,
           module: true,

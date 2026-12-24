@@ -76,16 +76,15 @@ export function addDefaultMiddlewareFuncs(app) {
           }),
     secret: cookieSecret,
     cookie: {
-      maxAge: getConfig('system.session.maxAge', 24 * 60 * 60 * 1000)
+      maxAge: getConfig('system.session.maxAge', 24 * 60 * 60 * 1000),
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isProductionMode()
     },
     resave: getConfig('system.session.resave', false),
     saveUninitialized: getConfig('system.session.saveUninitialized', true)
   } as session.SessionOptions;
 
-  if (isProductionMode()) {
-    // trust proxy is set centrally from TRUST_PROXY_HOPS in bin/lib/app.js.
-    sess.cookie!.secure = false;
-  }
 
   const adminSessionMiddleware = session({
     ...sess,

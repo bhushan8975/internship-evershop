@@ -1,4 +1,8 @@
 import {
+  validateVerifiedProductImage
+} from '../../../cms/services/storage/s3/validateVerifiedProductImage.js';
+
+import {
   commit,
   del,
   insert,
@@ -248,7 +252,6 @@ async function updateProductImages(images: string[] | undefined, productId: numb
       .execute(connection);
   }
   if (Array.isArray(images) && images.length > 0) {
-    const baseUrl = getBaseUrl();
     try {
       // Delete all images that not in the gallery anymore
       await del('product_image')
@@ -260,7 +263,7 @@ async function updateProductImages(images: string[] | undefined, productId: numb
         images.map((f, index) =>
           (async () => {
         // Remove baseUrl from the image path if it exists
-        const imagePath = f.startsWith(baseUrl) ? f.substring(baseUrl.length) : f;
+        const imagePath = f;
         
         const image = await select()
           .from('product_image')
@@ -551,9 +554,97 @@ async function updateProduct(uuid: string, data: ProductData, context: Record<st
       connection
     );
 
-    // Insert product images
+    // Validate image associations before modifying the gallery.
+    let approvedImages: string[] | undefined;
+
+    if (productData.images !== undefined) {
+      if (!Array.isArray(productData.images)) {
+        throw new Error('Invalid product images');
+      }
+
+      // Serialize gallery updates for the same product.
+      await connection.query(
+        'SELECT product_id FROM product WHERE product_id = $1 FOR UPDATE',
+        [product.product_id]
+      );
+
+      const existingResult = await connection.query(
+        `SELECT origin_image
+           FROM product_image
+          WHERE product_image_product_id = $1`,
+        [product.product_id]
+      );
+
+      const existingImages = new Set<string>(
+        existingResult.rows.map(row => row.origin_image)
+      );
+
+      const baseUrl = getBaseUrl();
+      approvedImages = [];
+
+      for (const image of productData.images) {
+        if (
+          typeof image !== 'string' ||
+          image.length === 0 ||
+          image.length > 2048
+        ) {
+          throw new Error('Invalid product image');
+        }
+
+        const storedPath =
+          baseUrl && image.startsWith(baseUrl)
+            ? image.substring(baseUrl.length)
+            : image;
+
+        let approvedPath: string;
+
+        if (existingImages.has(image)) {
+          approvedPath = image;
+        } else if (existingImages.has(storedPath)) {
+          approvedPath = storedPath;
+        } else {
+          const adminUuid = context?.secureImageAdminUuid;
+
+          if (
+            typeof adminUuid !== 'string' ||
+            !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(adminUuid)
+          ) {
+            throw new Error('Authenticated image owner required');
+          }
+
+          const adminResult = await connection.query(
+            `SELECT admin_user_id, uuid
+               FROM admin_user
+              WHERE uuid = $1
+                AND status IS TRUE
+              LIMIT 1`,
+            [adminUuid]
+          );
+
+          if (adminResult.rowCount !== 1) {
+            throw new Error('Authenticated image owner required');
+          }
+
+          approvedPath = await validateVerifiedProductImage(
+            connection,
+            {
+              adminUserId: adminResult.rows[0].admin_user_id,
+              adminUuid: adminResult.rows[0].uuid
+            },
+            image
+          );
+        }
+
+        if (approvedImages.includes(approvedPath)) {
+          throw new Error('Duplicate product image');
+        }
+
+        approvedImages.push(approvedPath);
+      }
+    }
+
     await hookable(updateProductImages, { ...context, connection, product })(
-      productData.images,
+      approvedImages,
       product.product_id,
       connection
     );

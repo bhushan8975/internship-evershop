@@ -54,7 +54,7 @@ export const start = async function start(context, cb) {
     await migrate(modules);
   } catch (e) {
     error(e);
-    process.exit(0);
+    process.exit(1);
   }
 
   /**

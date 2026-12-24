@@ -15,9 +15,11 @@ import React from 'react';
 export default function AdminUser({ adminUser = null, logoutUrl, loginPage }) {
   const logout = async () => {
     const response = await fetch(logoutUrl, {
-      method: 'GET',
+      method: 'POST',
+      credentials: 'same-origin',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'X-Admin-CSRF': '1'
       }
     });
     if (response.status === 200) {

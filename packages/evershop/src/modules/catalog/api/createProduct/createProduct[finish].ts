@@ -4,7 +4,8 @@ import createProduct from '../../services/product/createProduct.js';
 
 export default async (request: EvershopRequest, response: EvershopResponse) => {
   const result = await createProduct(request.body, {
-    routeId: request.currentRoute.id
+    routeId: request.currentRoute.id,
+    secureImageAdminUuid: request.getCurrentUser()?.uuid
   });
   return result;
 };

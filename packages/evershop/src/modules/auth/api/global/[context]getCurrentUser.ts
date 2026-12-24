@@ -3,6 +3,7 @@ import { select } from '@evershop/postgres-query-builder';
 import sessionStorage from 'connect-pg-simple';
 import session from 'express-session';
 import { pool } from '../../../../lib/postgres/connection.js';
+import { buildAdminUserPayload } from '../../services/buildAdminUserPayload.js';
 import { EvershopRequest } from '../../../../types/request.js';
 import { setContextValue } from '../../../graphql/services/contextHelper.js';
 import { getAdminSessionCookieName } from '../../services/getAdminSessionCookieName.js';
@@ -17,7 +18,7 @@ import { getAdminSessionCookieName } from '../../services/getAdminSessionCookieN
  */
 export default async (request: EvershopRequest, response, next) => {
   // Check if the user is authenticated, if yes we assume previous authentication middleware has set the user in the context
-  let currentAdminUser = request.getCurrentUser();
+  const currentAdminUser = request.getCurrentUser();
   if (!currentAdminUser) {
     try {
       // Get the sesionID cookies
@@ -27,26 +28,36 @@ export default async (request: EvershopRequest, response, next) => {
       const sessionID = cookies[adminSessionCookieName];
       if (sessionID) {
         const storage = new (sessionStorage(session))({
-          pool
+          pool,
+          pruneSessionInterval: false
         });
         // Load the session using session storage
         const getSession = util.promisify(storage.get).bind(storage);
         const adminSessionData = await getSession(sessionID);
         if (adminSessionData) {
           // Set the user in the context
-          currentAdminUser = await select()
+          const activeAdmin = await select()
             .from('admin_user')
             .where('admin_user_id', '=', adminSessionData.userID)
             .and('status', '=', 1)
             .load(pool);
 
-          if (currentAdminUser) {
-            // Delete the password field if present (cast to any to avoid TS error)
-            if ('password' in currentAdminUser) {
-              delete (currentAdminUser as any).password;
-            }
-            request.locals.user = currentAdminUser;
-            setContextValue(request, 'user', currentAdminUser);
+          if (activeAdmin) {
+            const safeUser = buildAdminUserPayload(activeAdmin);
+            request.locals.user = safeUser;
+            Object.defineProperty(request, 'verifiedAdminSessionId', {
+          value: sessionID,
+          writable: false,
+          configurable: false,
+          enumerable: false
+        });
+
+        Object.defineProperty(request, 'verifiedAdminSession', {
+              value: safeUser.admin_user_id,
+              writable: false,
+              configurable: false
+            });
+            setContextValue(request, 'user', safeUser);
           }
         }
       }

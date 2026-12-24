@@ -3,11 +3,7 @@ import {
   OK,
   UNAUTHORIZED
 } from '../../../../lib/util/httpStatus.js';
-import {
-  generateRefreshToken,
-  generateToken,
-  TOKEN_TYPES
-} from '../../../../lib/util/jwt.js';
+import { issueAdminTokens } from '../../services/issueAdminTokens.js';
 import { CurrentUser, EvershopRequest } from '../../../../types/request.js';
 import { EvershopResponse } from '../../../../types/response.js';
 
@@ -28,8 +24,82 @@ export default async (
   request: EvershopRequest,
   response: EvershopResponse
 ) => {
+  response.set('Cache-Control', 'no-store');
+
+  if (request.method !== 'POST') {
+    response.set('Allow', 'POST');
+    return response.status(405).json({
+      error: { status: 405, message: 'Method not allowed' }
+    });
+  }
+
+  const trustedOrigin = process.env.ADMIN_TRUSTED_ORIGIN;
+  const requestOrigin = request.headers.origin;
+
+  let validTrustedOrigin = false;
+
+  if (trustedOrigin) {
+    try {
+      const parsedOrigin = new URL(trustedOrigin);
+      validTrustedOrigin =
+        parsedOrigin.protocol === 'https:' &&
+        parsedOrigin.origin === trustedOrigin &&
+        !parsedOrigin.username &&
+        !parsedOrigin.password;
+    } catch {
+      validTrustedOrigin = false;
+    }
+  }
+
+  if (
+    !validTrustedOrigin ||
+    typeof requestOrigin !== 'string' ||
+    requestOrigin !== trustedOrigin
+  ) {
+    return response.status(403).json({
+      error: {
+        status: 403,
+        message: 'Forbidden token request'
+      }
+    });
+  }
+
+  const fetchSite = request.headers['sec-fetch-site'];
+  const contentType = request.headers['content-type']
+    ?.split(';')[0].trim().toLowerCase();
+
+  if (
+    request.headers.authorization !== undefined ||
+    request.headers['x-admin-csrf'] !== '1' ||
+    contentType !== 'application/json' ||
+    (fetchSite !== undefined && fetchSite !== 'same-origin')
+  ) {
+    return response.status(403).json({
+      error: { status: 403, message: 'Forbidden token request' }
+    });
+  }
+
+  const verifiedSession = (
+    request as EvershopRequest & {
+      verifiedAdminSession?: number;
+      verifiedAdminSessionId?: string;
+    }
+  ).verifiedAdminSession;
+
+  const verifiedSessionId = (
+    request as EvershopRequest & {
+      verifiedAdminSessionId?: string;
+    }
+  ).verifiedAdminSessionId;
+
   const user = request.locals.user as CurrentUser | null | undefined;
-  if (!user) {
+  if (
+    !user ||
+    !verifiedSession ||
+    typeof verifiedSessionId !== 'string' ||
+    verifiedSessionId.length === 0 ||
+    verifiedSession !== user.admin_user_id
+  ) {
     response.status(UNAUTHORIZED).json({
       error: {
         status: UNAUTHORIZED,
@@ -40,8 +110,19 @@ export default async (
   }
 
   try {
-    const accessToken = generateToken({ user }, TOKEN_TYPES.ADMIN);
-    const refreshToken = generateRefreshToken({ user }, TOKEN_TYPES.ADMIN);
+    const safeUser: CurrentUser = {
+      admin_user_id: user.admin_user_id,
+      uuid: user.uuid,
+      email: user.email,
+      full_name: user.full_name,
+      status: user.status,
+      roles: user.roles,
+      created_at: user.created_at,
+      updated_at: user.updated_at
+    };
+
+    const { accessToken, refreshToken } =
+      await issueAdminTokens(safeUser, verifiedSessionId);
     response.status(OK).json({
       data: {
         accessToken,
@@ -52,8 +133,7 @@ export default async (
     response.status(INTERNAL_SERVER_ERROR).json({
       error: {
         status: INTERNAL_SERVER_ERROR,
-        message:
-          error instanceof Error ? error.message : 'Failed to mint tokens'
+        message: 'Failed to mint tokens'
       }
     });
   }

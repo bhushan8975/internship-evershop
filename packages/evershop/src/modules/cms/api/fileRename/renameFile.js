@@ -1,3 +1,7 @@
+import {
+  isLegacyStoragePathAllowed
+} from '../../services/storage/protectedStoragePath.js';
+
 import { INVALID_PAYLOAD, OK } from '../../../../lib/util/httpStatus.js';
 import { browFiles } from '../../services/browFiles.js';
 import { renameFile } from '../../services/renameFile.js';
@@ -5,6 +9,22 @@ import { renameFile } from '../../services/renameFile.js';
 export default async (request, response, next) => {
   const path = request.params[0] || '';
   const { name } = request.body || {};
+
+  if (
+    !isLegacyStoragePathAllowed(path) ||
+    typeof name !== 'string' ||
+    !/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(name) ||
+    name.endsWith('.') ||
+    !isLegacyStoragePathAllowed(name)
+  ) {
+    return response.status(403).json({
+      error: {
+        status: 403,
+        message: 'Storage operation is not permitted'
+      }
+    });
+  }
+
 
   if (!path) {
     response.status(INVALID_PAYLOAD).json({

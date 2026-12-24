@@ -6,7 +6,11 @@ import { createConfigServer } from '../../lib/webpack/prod/createConfigServer.js
 const { webpack } = pkg;
 
 function runOne(config) {
-  const compiler = webpack(config);
+  const compiler = webpack({
+    ...config,
+    parallelism: 2,
+    cache: false
+  });
   return new Promise((resolve, reject) => {
     compiler.run((err, stats) => {
       // close() releases the compiler's resources (and flushes any persistent

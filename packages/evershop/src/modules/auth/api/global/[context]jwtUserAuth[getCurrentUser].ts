@@ -1,12 +1,9 @@
+import { validateAdminAccessToken } from '../../services/validateAdminAccessToken.js';
 import { UNAUTHORIZED } from '../../../../lib/util/httpStatus.js';
-import {
-  decodeToken,
-  TOKEN_TYPES,
-  verifyToken
-} from '../../../../lib/util/jwt.js';
+import { decodeToken, TOKEN_TYPES } from '../../../../lib/util/jwt.js';
 import { EvershopRequest } from '../../../../types/request.js';
 
-export default (request: EvershopRequest, response, next) => {
+export default async (request: EvershopRequest, response, next) => {
   try {
     // Get token from Authorization header
     const authHeader = request.headers.authorization;
@@ -24,11 +21,14 @@ export default (request: EvershopRequest, response, next) => {
       return next();
     }
     // Verify token
-    const decoded = verifyToken(token, TOKEN_TYPES.ADMIN);
+    const activeAdmin = await validateAdminAccessToken(token);
 
-    // Attach user info to request
+    if (!activeAdmin) {
+      throw new Error('Invalid admin access token');
+    }
+
     request.locals = request.locals || {};
-    request.locals.user = decoded.user;
+    request.locals.user = activeAdmin;
 
     return next();
   } catch (error) {
@@ -36,7 +36,7 @@ export default (request: EvershopRequest, response, next) => {
     return response.json({
       error: {
         status: UNAUTHORIZED,
-        message: error.message || 'Invalid token'
+        message: 'Invalid token'
       }
     });
   }

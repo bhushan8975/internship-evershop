@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import { CurrentCustomer, CurrentUser } from '../../types/request.js';
 
 export const TOKEN_TYPES = {
@@ -37,6 +38,8 @@ interface DecodedAccessToken extends UserPayload, CustomerPayload {
   exp: number;
   aud: string;
   iss: string;
+  jti?: string;
+  sid?: string;
 }
 
 interface DecodedRefreshToken extends UserPayload, CustomerPayload {
@@ -46,6 +49,22 @@ interface DecodedRefreshToken extends UserPayload, CustomerPayload {
   exp: number;
   aud: string;
   iss: string;
+  jti?: string;
+  sid?: string;
+}
+
+function normalizeAdminExpiry(value: string | number): number {
+  if (typeof value === 'string' && !/^[0-9]+$/.test(value)) {
+    throw new Error('Invalid admin JWT expiry');
+  }
+
+  const seconds = Number(value);
+
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+    throw new Error('Invalid admin JWT expiry');
+  }
+
+  return seconds;
 }
 
 interface UserPayload {
@@ -62,7 +81,8 @@ interface CustomerPayload {
 export function generateToken(
   payload: CustomerPayload | UserPayload,
   tokenType: TokenType = TOKEN_TYPES.CUSTOMER,
-  expiresIn?: number
+  expiresIn?: number,
+  familyId?: string
 ) {
   // Use separate secret for access tokens
   const jwtConfig = getJwtConfig();
@@ -80,12 +100,21 @@ export function generateToken(
   return jwt.sign(
     {
       ...payload,
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { jti: randomUUID(), sid: familyId }
+        : {}),
       tokenType,
       tokenKind: 'access' // Explicitly mark as access token
     },
     secret,
     {
-      expiresIn: expiresIn || (defaultExpiry as number),
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { algorithm: 'HS256' as const }
+        : {}),
+      expiresIn:
+        tokenType === TOKEN_TYPES.ADMIN
+          ? normalizeAdminExpiry(expiresIn ?? defaultExpiry)
+          : expiresIn || (defaultExpiry as number),
       issuer: jwtConfig.issuer,
       audience: tokenType
     }
@@ -105,6 +134,9 @@ export function verifyToken(token: string, tokenType: TokenType) {
 
   try {
     const decoded = jwt.verify(token, secret, {
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { algorithms: ['HS256' as const] }
+        : {}),
       issuer: jwtConfig.issuer,
       audience: tokenType
     }) as DecodedAccessToken;
@@ -135,7 +167,9 @@ export function verifyToken(token: string, tokenType: TokenType) {
  */
 export function generateRefreshToken(
   payload: UserPayload | CustomerPayload,
-  tokenType: TokenType = TOKEN_TYPES.CUSTOMER
+  tokenType: TokenType = TOKEN_TYPES.CUSTOMER,
+  familyId?: string,
+  absoluteExpiry?: number
 ) {
   // Use separate secret for refresh tokens
   const jwtConfig = getJwtConfig();
@@ -150,15 +184,53 @@ export function generateRefreshToken(
       ? jwtConfig.admin.refreshExpiry
       : jwtConfig.customer.refreshExpiry;
 
+  const issuedAt = Math.floor(Date.now() / 1000);
+
+  let boundedExpiry: number | undefined;
+
+  if (tokenType === TOKEN_TYPES.ADMIN) {
+    const configuredExpiry = normalizeAdminExpiry(refreshExpiry);
+
+    boundedExpiry = issuedAt + configuredExpiry;
+
+    if (absoluteExpiry !== undefined) {
+      if (
+        !Number.isSafeInteger(absoluteExpiry) ||
+        absoluteExpiry <= issuedAt
+      ) {
+        throw new Error('Invalid refresh token deadline');
+      }
+
+      boundedExpiry = Math.min(
+        boundedExpiry,
+        absoluteExpiry
+      );
+    }
+
+    if (!Number.isSafeInteger(boundedExpiry)) {
+      throw new Error('Invalid refresh token expiry');
+    }
+  } else if (absoluteExpiry !== undefined) {
+    throw new Error('Unsupported customer token deadline');
+  }
+
   return jwt.sign(
     {
       ...payload,
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { jti: randomUUID(), sid: familyId }
+        : {}),
       tokenType,
-      tokenKind: 'refresh' // Explicitly mark as refresh token
+      tokenKind: 'refresh',
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { iat: issuedAt, exp: boundedExpiry }
+        : {})
     },
     secret,
     {
-      expiresIn: refreshExpiry as number,
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { algorithm: 'HS256' as const }
+        : { expiresIn: refreshExpiry as number }),
       issuer: jwtConfig.issuer,
       audience: tokenType
     }
@@ -179,6 +251,9 @@ export function verifyRefreshToken(token: string, tokenType: TokenType) {
 
   try {
     const decoded = jwt.verify(token, secret, {
+      ...(tokenType === TOKEN_TYPES.ADMIN
+        ? { algorithms: ['HS256' as const] }
+        : {}),
       issuer: jwtConfig.issuer,
       audience: tokenType
     }) as DecodedRefreshToken;

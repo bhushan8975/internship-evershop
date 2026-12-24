@@ -1,20 +1,52 @@
-import { select } from '@evershop/postgres-query-builder';
-import { pool } from '../../../../lib/postgres/connection.js';
+import { rotateAdminRefreshToken } from '../../services/rotateAdminRefreshToken.js';
+import { enforceAdminAuthQuota } from '../../services/enforceAdminAuthQuota.js';
+import { isTrustedTokenRequest } from '../../services/isTrustedTokenRequest.js';
 import {
   INVALID_PAYLOAD,
   UNAUTHORIZED
 } from '../../../../lib/util/httpStatus.js';
-import {
-  generateToken,
-  TOKEN_TYPES,
-  verifyRefreshToken
-} from '../../../../lib/util/jwt.js';
-import { buildAdminUserPayload } from '../../services/buildAdminUserPayload.js';
 
 export default async (request, response, next) => {
-  const { refreshToken } = request.body;
+  response.set('Cache-Control', 'no-store');
 
-  if (!refreshToken) {
+  if (request.method !== 'POST') {
+    response.set('Allow', 'POST');
+    return response.status(405).json({
+      error: {
+        status: 405,
+        message: 'Method not allowed'
+      }
+    });
+  }
+
+  if (!isTrustedTokenRequest(request.headers)) {
+    return response.status(403).json({
+      error: {
+        status: 403,
+        message: 'Forbidden token request'
+      }
+    });
+  }
+
+  const contentType = request.headers['content-type']
+    ?.split(';')[0].trim().toLowerCase();
+
+  if (contentType !== 'application/json') {
+    return response.status(415).json({
+      error: {
+        status: 415,
+        message: 'Unsupported media type'
+      }
+    });
+  }
+
+  const { refreshToken } = request.body ?? {};
+
+  if (
+    typeof refreshToken !== 'string' ||
+    refreshToken.length === 0 ||
+    refreshToken.length > 16384
+  ) {
     return response.status(INVALID_PAYLOAD).json({
       error: {
         status: INVALID_PAYLOAD,
@@ -23,41 +55,37 @@ export default async (request, response, next) => {
     });
   }
 
-  try {
-    // Verify refresh token
-    const decoded = verifyRefreshToken(refreshToken, TOKEN_TYPES.ADMIN);
-    // Get fresh admin user data
-    const adminUser = await select()
-      .from('admin_user')
-      .where('admin_user_id', '=', decoded.user.admin_user_id)
-      .and('status', '=', 1)
-      .load(pool);
+  if (!(await enforceAdminAuthQuota(request, response, 'refresh'))) {
+    return;
+  }
 
-    if (!adminUser) {
+  try {
+    const tokens = await rotateAdminRefreshToken(refreshToken);
+
+    if (
+      !tokens ||
+      typeof tokens.accessToken !== 'string' ||
+      typeof tokens.refreshToken !== 'string'
+    ) {
       return response.status(UNAUTHORIZED).json({
         error: {
           status: UNAUTHORIZED,
-          message: 'Admin user not found or inactive'
+          message: 'Invalid refresh token'
         }
       });
     }
 
-    // Generate new access token using fresh user data
-    const userPayload = buildAdminUserPayload(adminUser);
-    const newAccessToken = generateToken(
-      { user: userPayload },
-      TOKEN_TYPES.ADMIN
-    );
     return response.json({
       data: {
-        accessToken: newAccessToken
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken
       }
     });
-  } catch (error) {
+  } catch {
     return response.status(UNAUTHORIZED).json({
       error: {
         status: UNAUTHORIZED,
-        message: error.message || 'Invalid refresh token'
+        message: 'Invalid refresh token'
       }
     });
   }

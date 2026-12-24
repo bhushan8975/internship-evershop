@@ -5,13 +5,18 @@
       "type": "string",
       "errorMessage": {
         "type": "Refresh token must be a string"
-      }
+      },
+      "minLength": 1,
+      "maxLength": 16384
     }
   },
-  "required": ["refreshToken"],
+  "required": [
+    "refreshToken"
+  ],
   "errorMessage": {
     "required": {
       "refreshToken": "Refresh token is required"
     }
-  }
+  },
+  "additionalProperties": false
 }

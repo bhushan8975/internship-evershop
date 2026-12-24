@@ -1,3 +1,6 @@
+import { getAdminSessionCookieName } from '../../../services/getAdminSessionCookieName.js';
+import isProductionMode from '../../../../../lib/util/isProductionMode.js';
+
 import { select } from '@evershop/postgres-query-builder';
 import { pool } from '../../../../../lib/postgres/connection.js';
 import { buildUrl } from '../../../../../lib/router/buildUrl.js';
@@ -12,6 +15,20 @@ export default async (request, response, next) => {
     return;
   }
   const { userID } = request.session;
+  const isLoginRoute =
+    request.currentRoute.id === 'adminLogin' ||
+    request.currentRoute.id === 'adminLoginJson';
+
+  // Preserve the anonymous session so successful login can regenerate it.
+  if (!userID) {
+    if (isLoginRoute) {
+      next();
+    } else {
+      response.redirect(buildUrl('adminLogin'));
+    }
+    return;
+  }
+
   // Load the user from the database
   const user = await select()
     .from('admin_user')
@@ -22,15 +39,24 @@ export default async (request, response, next) => {
   if (!user) {
     // The user may not be logged in, or the account may be disabled
     // Logout the user
-    request.logoutUser(() => {
-      // Check if current route is adminLogin
-      if (
-        request.currentRoute.id === 'adminLogin' ||
-        request.currentRoute.id === 'adminLoginJson'
-      ) {
-        next();
-      } else {
+    request.logoutUser((error) => {
+      if (error) {
+        next(error);
+        return;
+      }
+
+      try {
+        response.clearCookie(getAdminSessionCookieName(), {
+          path: '/',
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: isProductionMode()
+        });
+
+        // A destroyed session must not be passed to the login handler.
         response.redirect(buildUrl('adminLogin'));
+      } catch (callbackError) {
+        next(callbackError);
       }
     });
   } else {

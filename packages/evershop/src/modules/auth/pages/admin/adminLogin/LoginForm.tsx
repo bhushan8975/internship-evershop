@@ -76,6 +76,7 @@ export default function LoginForm({ authUrl, dashboardUrl }: LoginFormProps) {
         action={authUrl}
         method="POST"
         id="adminLoginForm"
+        adminCsrf={true}
         onSuccess={onSuccess}
         submitBtn={false}
       >

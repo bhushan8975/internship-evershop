@@ -64,7 +64,12 @@ async function migrateModule(module, connection = null) {
     }
     const migrationConnection = connection || (await getConnection());
     if (!connection) {
-      await startTransaction(migrationConnection);
+      try {
+        await startTransaction(migrationConnection);
+      } catch (e) {
+        migrationConnection.release(true);
+        throw e;
+      }
     }
 
     /** We expect the migration script to provide a function as a default export */
@@ -97,16 +102,10 @@ async function migrateModule(module, connection = null) {
 }
 
 export async function migrate(modules, connection = null) {
-  try {
-    const psqlConnection = connection || (await getConnection());
-    // Create a migration table if not exists. This is for the first time installation
-    await createMigrationTable(psqlConnection);
+  // Pool.query manages its own connection when no client is supplied.
+  await createMigrationTable(connection || pool);
 
-    for (const module of modules) {
-      await migrateModule(module, connection);
-    }
-  } catch (e) {
-    error(e);
-    process.exit(0);
+  for (const module of modules) {
+    await migrateModule(module, connection);
   }
 }

@@ -27,6 +27,15 @@ const _loginUserWithEmail = async function loginUserWithEmail(
     throw new Error('Invalid email or password');
   }
   if (this.session) {
+    await new Promise<void>((resolve, reject) => {
+      this.session.regenerate((error: Error | null) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
     this.session.userID = user.admin_user_id;
   }
   // Save the user in the request using a safe payload (no password)

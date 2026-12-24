@@ -7,7 +7,8 @@ export default async (request: EvershopRequest, response: EvershopResponse) => {
     Array.isArray(request.params.id) ? request.params.id[0] : request.params.id,
     request.body,
     {
-      routeId: request.currentRoute.id
+      routeId: request.currentRoute.id,
+      secureImageAdminUuid: request.getCurrentUser()?.uuid
     }
   );
   return product;
