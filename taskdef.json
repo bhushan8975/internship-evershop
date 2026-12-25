@@ -118,6 +118,10 @@
         {
           "name": "AWS_S3_FORCE_PATH_STYLE",
           "valueFrom": "arn:aws:ssm:ap-southeast-2:015896285953:parameter/internship/evershop/AWS_S3_FORCE_PATH_STYLE"
+        },
+        {
+          "name": "SECURE_UPLOAD_ADMIN_UUIDS",
+          "valueFrom": "arn:aws:ssm:ap-southeast-2:015896285953:parameter/internship/evershop/SECURE_UPLOAD_ADMIN_UUIDS"
         }
       ],
       "ulimits": [],
