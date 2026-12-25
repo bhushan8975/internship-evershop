@@ -22,6 +22,7 @@ import uniqid from 'uniqid';
 import { useQuery } from 'urql';
 import { get } from '../../lib/util/get.js';
 import { ImageUploaderSkeleton } from './ImageUploaderSkeleton.js';
+import { uploadSecureProductImage } from './secureProductImageUpload.js';
 import './ImageUploader.scss';
 
 export interface Image {
@@ -35,12 +36,39 @@ const Upload: React.FC<{
   targetPath?: string;
   onUpload: (images: Image[]) => void | Promise<void>;
   isSingleMode?: boolean;
-}> = ({ imageUploadUrl, targetPath, onUpload, isSingleMode }) => {
+  secureUpload?: boolean;
+}> = ({ imageUploadUrl, targetPath, onUpload, isSingleMode, secureUpload }) => {
   const [uploading, setUploading] = React.useState(false);
 
   const onChange = (e) => {
     setUploading(true);
     e.persist();
+
+    if (secureUpload) {
+      const files = Array.from(e.target.files || []) as File[];
+
+      if (files.length !== 1) {
+        toast.error('Select one image at a time');
+        e.target.value = null;
+        setUploading(false);
+        return;
+      }
+
+      uploadSecureProductImage(files[0], imageUploadUrl)
+        .then((image) => onUpload([{ uuid: uniqid(), ...image }]))
+        .catch((error) => {
+          toast.error(
+            error instanceof Error ? error.message : 'Secure upload failed'
+          );
+        })
+        .finally(() => {
+          e.target.value = null;
+          setUploading(false);
+        });
+
+      return;
+    }
+
     const formData = new FormData();
     for (let i = 0; i < e.target.files.length; i += 1) {
       formData.append('images', e.target.files[i]);
@@ -113,7 +141,14 @@ const Upload: React.FC<{
         </label>
       </div>
       <div className="invisible">
-        <input id={id} type="file" multiple onChange={onChange} />
+        <input
+          id={id}
+          type="file"
+          multiple={!secureUpload && !isSingleMode}
+          accept={secureUpload ? 'image/png,image/jpeg' : undefined}
+          disabled={uploading}
+          onChange={onChange}
+        />
       </div>
     </div>
   );
@@ -230,7 +265,14 @@ const GetUploadApiQuery = `
   }
 `;
 
+const GetSecureUploadApiQuery = `
+  query Query {
+    imageUploadUrl: url(routeId: "secureImageUpload")
+  }
+`;
+
 export interface ImageUploaderProps {
+  secureUpload?: boolean;
   currentImages?: Array<Image>;
   isMultiple?: boolean;
   allowDelete?: boolean;
@@ -255,6 +297,7 @@ const Images: React.FC<ImagesProps> = ({
   onDelete,
   onUpload,
   targetPath,
+  secureUpload,
   isMultiple,
   allowSwap,
   onSortEnd
@@ -299,6 +342,7 @@ const Images: React.FC<ImagesProps> = ({
         ) : null}
         <Upload
           imageUploadUrl={imageUploadUrl}
+          secureUpload={secureUpload}
           targetPath={targetPath}
           onUpload={onUpload}
           isSingleMode={true}
@@ -325,6 +369,7 @@ const Images: React.FC<ImagesProps> = ({
         </SortableContext>
         <Upload
           imageUploadUrl={imageUploadUrl}
+          secureUpload={secureUpload}
           targetPath={targetPath}
           onUpload={onUpload}
         />
@@ -346,6 +391,7 @@ const Images: React.FC<ImagesProps> = ({
       ))}
       <Upload
         imageUploadUrl={imageUploadUrl}
+        secureUpload={secureUpload}
         targetPath={targetPath}
         onUpload={onUpload}
       />
@@ -361,6 +407,7 @@ export function ImageUploader({
   onUpload,
   allowSwap = true,
   targetPath,
+  secureUpload = false,
   onSortEnd
 }: ImageUploaderProps) {
   const [images, setImages] = React.useState<Image[]>(
@@ -408,7 +455,7 @@ export function ImageUploader({
   };
 
   const [result] = useQuery({
-    query: GetUploadApiQuery
+    query: secureUpload ? GetSecureUploadApiQuery : GetUploadApiQuery
   });
   const { data, fetching, error } = result;
 
@@ -432,6 +479,7 @@ export function ImageUploader({
             currentImages={images}
             addImage={addImage}
             imageUploadUrl={data.imageUploadUrl}
+            secureUpload={secureUpload}
             targetPath={targetPath}
             onDelete={onDeleteFn}
             onUpload={onUploadFn}

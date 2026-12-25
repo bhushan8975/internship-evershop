@@ -176,6 +176,7 @@ export const VariantModal: React.FC<
       <div className="grid grid-cols-2 gap-x-5">
         <div className="col-span-1">
           <ImageUploader
+            secureUpload={true}
             currentImages={
               variant?.product.image
                 ? [variant.product.image].concat(variant.product.gallery || [])

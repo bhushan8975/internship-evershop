@@ -48,6 +48,7 @@ export default function Media({ product }: MediaProps) {
       </CardHeader>
       <CardContent>
         <ImageUploader
+          secureUpload={true}
           currentImages={
             product?.image ? [product.image].concat(product?.gallery || []) : []
           }
