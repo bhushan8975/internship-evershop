@@ -5,6 +5,7 @@ import { getModuleMiddlewares } from '../../lib/middleware/index.js';
 import { loadModuleRoutes } from '../../lib/router/loadModuleRoutes.js';
 import { getRoutes } from '../../lib/router/Router.js';
 import { getTrustProxyHops } from '../../lib/util/getTrustProxyHops.js';
+import { applyTrustedHttpsProxy } from '../../lib/util/trustedHttpsProxy.js';
 import { getEnabledExtensions } from '../extension/index.js';
 import { addDefaultMiddlewareFuncs } from './addDefaultMiddlewareFuncs.js';
 import { getCoreModules } from './loadModules.js';
@@ -16,6 +17,20 @@ export const createApp = () => {
   // number of proxy hops to trust is read from TRUST_PROXY_HOPS (default 1 = a
   // single reverse proxy). See lib/util/getTrustProxyHops.ts.
   app.set('trust proxy', getTrustProxyHops());
+  app.use((request, response, next) => {
+    const allowed = applyTrustedHttpsProxy(
+      request.headers,
+      request.method,
+      process.env.HTTPS_EDGE_TOKEN
+    );
+
+    if (!allowed) {
+      return response.status(403).json({ error: 'Untrusted request' });
+    }
+
+    return next();
+  });
+
   /* Loading modules and initilize routes, components and services */
   const modules = getCoreModules();
 
